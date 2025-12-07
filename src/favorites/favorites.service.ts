@@ -3,73 +3,113 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { InMemoryDbService } from '../database/database.service';
+import { PrismaService } from '../database/prisma.service';
 import { FavoritesReponseEntity } from './entities/favorite.entity';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 
 @Injectable()
 export class FavoritesService {
-  constructor(private readonly db: InMemoryDbService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  findAll(): FavoritesReponseEntity {
-    const { artists, albums, tracks } = this.db.favorites;
+  async findAll(): Promise<FavoritesReponseEntity> {
+    const favoriteArtists = await this.prisma.favoriteArtist.findMany({
+      include: { artist: true },
+    });
+    const favoriteAlbums = await this.prisma.favoriteAlbum.findMany({
+      include: { album: true },
+    });
+    const favoriteTracks = await this.prisma.favoriteTrack.findMany({
+      include: { track: true },
+    });
+
     return {
-      artists: artists.map((id) => this.db.artists.get(id)).filter(Boolean),
-      albums: albums.map((id) => this.db.albums.get(id)).filter(Boolean),
-      tracks: tracks.map((id) => this.db.tracks.get(id)).filter(Boolean),
+      artists: favoriteArtists.map((fav) => fav.artist),
+      albums: favoriteAlbums.map((fav) => fav.album),
+      tracks: favoriteTracks.map((fav) => fav.track),
     };
   }
 
-  addTrack(id: string) {
-    const track = this.db.tracks.get(id);
-    if (!track) {
-      throw new UnprocessableEntityException('Track not found');
+  async addTrack(id: string): Promise<void> {
+    try {
+      await this.prisma.favoriteTrack.create({ data: { trackId: id } });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2003' // Foreign key constraint failed
+      ) {
+        throw new UnprocessableEntityException('Track not found');
+      }
+      throw error;
     }
-    this.db.favorites.tracks.push(id);
   }
 
-  removeTrack(id: string) {
-    const trackIndex = this.db.favorites.tracks.findIndex(
-      (trackId) => trackId === id,
-    );
-    if (trackIndex === -1) {
-      throw new NotFoundException('Track is not in favorites');
+  async removeTrack(id: string): Promise<void> {
+    try {
+      await this.prisma.favoriteTrack.delete({ where: { trackId: id } });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2025' // Record not found
+      ) {
+        throw new NotFoundException('Track is not in favorites');
+      }
+      throw error;
     }
-    this.db.favorites.tracks.splice(trackIndex, 1);
   }
 
-  addAlbum(id: string) {
-    const album = this.db.albums.get(id);
-    if (!album) {
-      throw new UnprocessableEntityException('Album not found');
+  async addAlbum(id: string): Promise<void> {
+    try {
+      await this.prisma.favoriteAlbum.create({ data: { albumId: id } });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw new UnprocessableEntityException('Album not found');
+      }
+      throw error;
     }
-    this.db.favorites.albums.push(id);
   }
 
-  removeAlbum(id: string) {
-    const albumIndex = this.db.favorites.albums.findIndex(
-      (albumId) => albumId === id,
-    );
-    if (albumIndex === -1) {
-      throw new NotFoundException('Album is not in favorites');
+  async removeAlbum(id: string): Promise<void> {
+    try {
+      await this.prisma.favoriteAlbum.delete({ where: { albumId: id } });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException('Album is not in favorites');
+      }
+      throw error;
     }
-    this.db.favorites.albums.splice(albumIndex, 1);
   }
 
-  addArtist(id: string) {
-    const artist = this.db.artists.get(id);
-    if (!artist) {
-      throw new UnprocessableEntityException('Artist not found');
+  async addArtist(id: string): Promise<void> {
+    try {
+      await this.prisma.favoriteArtist.create({ data: { artistId: id } });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw new UnprocessableEntityException('Artist not found');
+      }
+      throw error;
     }
-    this.db.favorites.artists.push(id);
   }
 
-  removeArtist(id: string) {
-    const artistIndex = this.db.favorites.artists.findIndex(
-      (artistId) => artistId === id,
-    );
-    if (artistIndex === -1) {
-      throw new NotFoundException('Artist is not in favorites');
+  async removeArtist(id: string): Promise<void> {
+    try {
+      await this.prisma.favoriteArtist.delete({ where: { artistId: id } });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException('Artist is not in favorites');
+      }
+      throw error;
     }
-    this.db.favorites.artists.splice(artistIndex, 1);
   }
 }
