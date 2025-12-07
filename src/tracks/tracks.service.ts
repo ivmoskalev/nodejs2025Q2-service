@@ -1,58 +1,59 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateTrackDto } from './dto/create-track.dto';
 import { UpdateTrackDto } from './dto/update-track.dto';
-import { InMemoryDbService } from '../database/database.service';
-import { Track } from '../interfaces';
-import { randomUUID } from 'crypto';
+import { PrismaService } from '../database/prisma.service';
 import { TrackEntity } from './entities/track.entity';
 
 @Injectable()
 export class TracksService {
-  constructor(private readonly db: InMemoryDbService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  create(createTrackDto: CreateTrackDto): TrackEntity {
-    const newTrack: Track = {
-      id: randomUUID(),
-      ...createTrackDto,
-    };
-    this.db.tracks.set(newTrack.id, newTrack);
+  async create(createTrackDto: CreateTrackDto): Promise<TrackEntity> {
+    const newTrack = await this.prisma.track.create({
+      data: createTrackDto,
+    });
     return new TrackEntity(newTrack);
   }
 
-  findAll(): TrackEntity[] {
-    return Array.from(this.db.tracks.values()).map(
-      (track) => new TrackEntity(track),
-    );
+  async findAll(): Promise<TrackEntity[]> {
+    const tracks = await this.prisma.track.findMany();
+    return tracks.map((track) => new TrackEntity(track));
   }
 
-  findOne(id: string): TrackEntity {
-    const track = this.db.tracks.get(id);
+  async findOne(id: string): Promise<TrackEntity> {
+    const track = await this.prisma.track.findUnique({ where: { id } });
     if (!track) {
       throw new NotFoundException('Track not found');
     }
     return new TrackEntity(track);
   }
 
-  update(id: string, updateTrackDto: UpdateTrackDto): TrackEntity {
-    const track = this.db.tracks.get(id);
-    if (!track) {
-      throw new NotFoundException('Track not found');
+  async update(
+    id: string,
+    updateTrackDto: UpdateTrackDto,
+  ): Promise<TrackEntity> {
+    try {
+      const updatedTrack = await this.prisma.track.update({
+        where: { id },
+        data: updateTrackDto,
+      });
+      return new TrackEntity(updatedTrack);
+    } catch (error) {
+      if (error.code === 'P2025') {
+        throw new NotFoundException('Track not found');
+      }
+      throw error;
     }
-
-    const updatedTrack: Track = {
-      ...track,
-      ...updateTrackDto,
-    };
-
-    this.db.tracks.set(id, updatedTrack);
-    return new TrackEntity(updatedTrack);
   }
 
-  remove(id: string): void {
-    const track = this.db.tracks.get(id);
-    if (!track) {
-      throw new NotFoundException('Track not found');
+  async remove(id: string): Promise<void> {
+    try {
+      await this.prisma.track.delete({ where: { id } });
+    } catch (error) {
+      if (error.code === 'P2025') {
+        throw new NotFoundException('Track not found');
+      }
+      throw error;
     }
-    this.db.deleteTrack(id);
   }
 }

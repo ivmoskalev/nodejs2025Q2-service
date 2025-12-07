@@ -1,58 +1,59 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateAlbumDto } from './dto/create-album.dto';
 import { UpdateAlbumDto } from './dto/update-album.dto';
-import { InMemoryDbService } from '../database/database.service';
-import { Album } from '../interfaces';
-import { randomUUID } from 'crypto';
+import { PrismaService } from '../database/prisma.service';
 import { AlbumEntity } from './entities/album.entity';
 
 @Injectable()
 export class AlbumsService {
-  constructor(private readonly db: InMemoryDbService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  create(createAlbumDto: CreateAlbumDto): AlbumEntity {
-    const newAlbum: Album = {
-      id: randomUUID(),
-      ...createAlbumDto,
-    };
-    this.db.albums.set(newAlbum.id, newAlbum);
+  async create(createAlbumDto: CreateAlbumDto): Promise<AlbumEntity> {
+    const newAlbum = await this.prisma.album.create({
+      data: createAlbumDto,
+    });
     return new AlbumEntity(newAlbum);
   }
 
-  findAll(): AlbumEntity[] {
-    return Array.from(this.db.albums.values()).map(
-      (album) => new AlbumEntity(album),
-    );
+  async findAll(): Promise<AlbumEntity[]> {
+    const albums = await this.prisma.album.findMany();
+    return albums.map((album) => new AlbumEntity(album));
   }
 
-  findOne(id: string): AlbumEntity {
-    const album = this.db.albums.get(id);
+  async findOne(id: string): Promise<AlbumEntity> {
+    const album = await this.prisma.album.findUnique({ where: { id } });
     if (!album) {
       throw new NotFoundException('Album not found');
     }
     return new AlbumEntity(album);
   }
 
-  update(id: string, updateAlbumDto: UpdateAlbumDto): AlbumEntity {
-    const album = this.db.albums.get(id);
-    if (!album) {
-      throw new NotFoundException('Album not found');
+  async update(
+    id: string,
+    updateAlbumDto: UpdateAlbumDto,
+  ): Promise<AlbumEntity> {
+    try {
+      const updatedAlbum = await this.prisma.album.update({
+        where: { id },
+        data: updateAlbumDto,
+      });
+      return new AlbumEntity(updatedAlbum);
+    } catch (error) {
+      if (error.code === 'P2025') {
+        throw new NotFoundException('Album not found');
+      }
+      throw error;
     }
-
-    const updatedAlbum: Album = {
-      ...album,
-      ...updateAlbumDto,
-    };
-
-    this.db.albums.set(id, updatedAlbum);
-    return new AlbumEntity(updatedAlbum);
   }
 
-  remove(id: string): void {
-    const album = this.db.albums.get(id);
-    if (!album) {
-      throw new NotFoundException('Album not found');
+  async remove(id: string): Promise<void> {
+    try {
+      await this.prisma.album.delete({ where: { id } });
+    } catch (error) {
+      if (error.code === 'P2025') {
+        throw new NotFoundException('Album not found');
+      }
+      throw error;
     }
-    this.db.deleteAlbum(id);
   }
 }
